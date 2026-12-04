@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大橋國小 iPad 電量監控站</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #fff; --text: #1f2937; --muted: #6b7280;
+    --danger: #dc2626; --danger-bg: #fee2e2;
+    --warn: #d97706; --warn-bg: #fef3c7;
+    --ok: #16a34a; --ok-bg: #dcfce7;
+    --stale: #64748b; --border: #e5e7eb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--text); }
+  header { background: #1e3a8a; color: #fff; padding: 16px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 1.35rem; }
+  header .meta { font-size: 0.9rem; opacity: 0.9; }
+  .actions { display: flex; gap: 10px; align-items: center; }
+  button, .btn-upload { background: #fff; color: #1e3a8a; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+  button:hover, .btn-upload:hover { background: #e0e7ff; }
+  main { max-width: 1280px; margin: 20px auto; padding: 0 16px 40px; }
+  #dropzone { border: 2px dashed #93c5fd; background: #eff6ff; border-radius: 12px; padding: 36px 20px; text-align: center; cursor: pointer; margin-bottom: 20px; transition: 0.2s; }
+  #dropzone.dragover { background: #dbeafe; border-color: #2563eb; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--card); padding: 16px; border-radius: 10px; border: 1px solid var(--border); }
+  .stat .num { font-size: 2rem; font-weight: 700; margin-top: 4px; }
+  .stat.danger .num { color: var(--danger); }
+  .stat.warn .num { color: var(--warn); }
+  .stat.stale .num { color: var(--stale); }
+  .section-title { font-size: 1.15rem; margin: 24px 0 12px; display: flex; align-items: center; gap: 8px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); margin-bottom: 24px; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.92rem; }
+  th { background: #f8fafc; font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+  .badge.danger { background: var(--danger-bg); color: var(--danger); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.stale { background: #e2e8f0; color: #475569; }
+  .carts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+  .cart-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; break-inside: avoid; }
+  .cart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 700; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .slots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .slot { border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 4px; text-align: center; font-size: 0.78rem; background: var(--ok-bg); }
+  .slot.warn { background: var(--warn-bg); border: 2px solid var(--warn); font-weight: 700; }
+  .slot.danger { background: var(--danger-bg); border: 2px solid var(--danger); font-weight: 700; }
+  .slot.stale { border-style: dashed; opacity: 0.85; }
+  .slot .id { font-weight: 600; display: block; }
+  .slot .pct { font-size: 0.85rem; }
+  .slot .tag { font-size: 0.7rem; display: block; margin-top: 2px; }
+  .hidden { display: none !important; }
+  .print-only { display: none; }
+
+  @media print {
+    body { background: #fff; font-size: 11pt; }
+    header { background: #fff; color: #000; border-bottom: 2px solid #000; padding: 8px 0; }
+    .no-print, #dropzone { display: none !important; }
+    .print-only { display: inline; }
+    main { max-width: 100%; margin: 0; padding: 0; }
+    .summary { grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+    .stat { padding: 8px; border: 1px solid #000; }
+    .stat .num { font-size: 1.4rem; color: #000 !important; }
+    .carts-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .cart-card { border: 1px solid #000; padding: 8px; }
+    .slot { background: #fff !important; color: #000 !important; border: 1px solid #999; padding: 3px 2px; }
+    .slot.danger, .slot.warn { border: 2.5px solid #000 !important; }
+    .slot.stale { border-style: dashed !important; }
+    .page-break { page-break-before: always; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>大橋國小 iPad 電量監控站</h1>
+    <div class="meta" id="metaText">尚未載入資料，請拖曳或選擇 JSON 檔案</div>
+  </div>
+  <div class="actions no-print">
+    <label class="btn-upload">📂 載入 JSON<input type="file" id="fileInput" accept=".json" hidden></label>
+    <button onclick="window.print()">🖨️ 列印巡車單</button>
+  </div>
+</header>
+
+<main>
+  <div id="dropzone">
+    <p style="font-size:1.1rem;font-weight:600;margin:0 0 6px;">把 <code>ipad-battery-*.json</code> 拖曳到這裡，或點此選擇檔案</p>
+    <p style="color:var(--muted);margin:0;font-size:0.9rem;">資料僅在你的瀏覽器本機解析，不會上傳到任何伺服器</p>
+  </div>
+
+  <div id="dashboard" class="hidden">
+    <div class="summary">
+      <div class="stat"><div>全校總台數</div><div class="num" id="sTotal">0</div></div>
+      <div class="stat danger"><div>電量危險 (&lt;20%)</div><div class="num" id="sCrit">0</div></div>
+      <div class="stat warn"><div>電量偏低 (20–49%)</div><div class="num" id="sLow">0</div></div>
+      <div class="stat stale"><div>超過 72 小時未回報</div><div class="num" id="sStale">0</div></div>
+    </div>
+
+    <h2 class="section-title">📋 今天要去檢查的平板（電量低於 50%）</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>充電車</th><th>編號</th><th>電量</th><th>狀態</th><th>上次報到時間</th>
+          <th class="print-only">巡檢勾選</th>
+        </tr>
+      </thead>
+      <tbody id="checkTable"></tbody>
+    </table>
+
+    <h2 class="section-title page-break">🛒 充電車總覽（粗框=低電量 / 虛線=久未回報）</h2>
+    <div class="carts-grid" id="cartsGrid"></div>
+  </div>
+</main>
+
+<script>
+const fileInput = document.getElementById('fileInput');
+const dropzone = document.getElementById('dropzone');
+
+dropzone.onclick = () => fileInput.click();
+dropzone.ondragover = e => { e.preventDefault(); dropzone.classList.add('dragover'); };
+dropzone.ondragleave = () => dropzone.classList.remove('dragover');
+dropzone.ondrop = e => {
+  e.preventDefault(); dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+};
+fileInput.onchange = e => { if (e.target.files[0]) handleFile(e.target.files[0]); };
+
+async function handleFile(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    render(data);
+  } catch (err) {
+    alert('JSON 格式錯誤，請確認選擇的是抓取腳本下載的檔案。');
+  }
+}
+
+function render(data) {
+  const now = new Date(data.generatedAt || Date.now());
+  document.getElementById('metaText').textContent =
+    `資料時間：${now.toLocaleString('zh-TW')} ｜ 共 ${data.devices.length} 台`;
+
+  let crit = 0, low = 0, stale = 0;
+  const toCheck = [];
+  const carts = {};
+
+  data.devices.forEach(d => {
+    const bat = d.battery ?? -1;
+    const ci = d.lastCheckIn ? new Date(d.lastCheckIn) : null;
+    const hours = ci ? (now - ci) / 36e5 : 9999;
+    const isStale = hours > 72;
+    const isCrit = bat >= 0 && bat < 20;
+    const isLow = bat >= 20 && bat < 50;
+
+    if (isCrit) crit++;
+    if (isLow) low++;
+    if (isStale) stale++;
+
+    const item = { ...d, isCrit, isLow, isStale, hours };
+    if (isCrit || isLow) toCheck.push(item);
+
+    const c = d.cart || '其他';
+    if (!carts[c]) carts[c] = [];
+    carts[c].push(item);
+  });
+
+  document.getElementById('sTotal').textContent = data.devices.length;
+  document.getElementById('sCrit').textContent = crit;
+  document.getElementById('sLow').textContent = low;
+  document.getElementById('sStale').textContent = stale;
+
+  toCheck.sort((a, b) => a.cart.localeCompare(b.cart) || a.name.localeCompare(b.name));
+  const tbody = document.getElementById('checkTable');
+  tbody.innerHTML = toCheck.length ? toCheck.map(d => {
+    const tags = [];
+    if (d.isCrit) tags.push('<span class="badge danger">電量危險</span>');
+    else if (d.isLow) tags.push('<span class="badge warn">電量偏低</span>');
+    if (d.isStale) tags.push('<span class="badge stale">久未回報</span>');
+    const ciStr = d.lastCheckIn ? new Date(d.lastCheckIn).toLocaleString('zh-TW', { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }) : '-';
+    return `<tr>
+      <td><strong>${d.cart}</strong></td>
+      <td>${d.name}</td>
+      <td><strong>${d.battery}%</strong></td>
+      <td>${tags.join(' ')}</td>
+      <td>${ciStr}</td>
+      <td class="print-only">□換線會充 □換格會充 □充電孔壞</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--ok);font-weight:600;">🎉 全校目前沒有低於 50% 的平板！</td></tr>';
+
+  const grid = document.getElementById('cartsGrid');
+  grid.innerHTML = Object.keys(carts).sort().map(cartName => {
+    const list = carts[cartName].sort((a, b) => a.name.localeCompare(b.name));
+    const issues = list.filter(d => d.isCrit || d.isLow).length;
+    const slotsHtml = list.map(d => {
+      const cls = [d.isCrit ? 'danger' : (d.isLow ? 'warn' : ''), d.isStale ? 'stale' : ''].join(' ');
+      const shortId = d.name.replace(/^IPAD/i, '');
+      const mark = (d.isCrit ? '危' : (d.isLow ? '低' : '')) + (d.isStale ? '久' : '');
+      return `<div class="slot ${cls}" title="${d.name} (${d.battery}%)">
+        <span class="id">${shortId}</span>
+        <span class="pct">${d.battery ?? '-'}%</span>
+        ${mark ? `<span class="tag">${mark}</span>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="cart-card">
+      <div class="cart-header"><span>${cartName} 車（${list.length} 台）</span><span style="color:${issues ? 'var(--danger)' : 'var(--ok)'}">${issues ? `待檢查 ${issues} 台` : '正常'}</span></div>
+      <div class="slots">${slotsHtml}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('dashboard').classList.remove('hidden');
+}
+
+// 若同目錄有放 data.json 會自動載入
+fetch('./data.json').then(r => r.ok ? r.json() : null).then(d => { if (d) render(d); }).catch(() => {});
+</script>
+</body>
+</html>
